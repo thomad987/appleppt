@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>天氣地圖系統</title>
+
+<!-- Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial;
+  background: linear-gradient(135deg,#74ebd5,#ACB6E5);
+  display: flex;
+  justify-content: center;
+  padding: 15px;
+}
+
+.card {
+  width: 420px;
+  background: white;
+  padding: 15px;
+  border-radius: 18px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+}
+
+#map {
+  height: 320px;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+
+.search {
+  display: flex;
+  gap: 8px;
+}
+
+input {
+  flex: 1;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid #ccc;
+}
+
+button {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: #4CAF50;
+  color: white;
+  cursor: pointer;
+}
+
+#hourly, #daily {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.box {
+  min-width: 80px;
+  background: #f2f2f2;
+  border-radius: 10px;
+  padding: 6px;
+  text-align: center;
+  font-size: 12px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+<h2>🌍 天氣地圖系統</h2>
+
+<div class="search">
+  <input id="cityInput" placeholder="輸入城市 (Taipei)">
+  <button onclick="searchCity()">查詢</button>
+</div>
+
+<div id="map"></div>
+
+<div id="current"></div>
+
+<h3>⏰ 12小時預報</h3>
+<div id="hourly"></div>
+
+<h3>📅 5天預報</h3>
+<div id="daily"></div>
+
+</div>
+
+<script>
+const apiKey = "你的APIKEY";
+
+// 🌍 地圖
+const map = L.map("map").setView([25.0330, 121.5654], 6);
+
+// 🗺 底圖
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "© OpenStreetMap"
+}).addTo(map);
+
+// ☁️ 雲圖
+L.tileLayer(
+  `https://tile.openweathermap.org/map/clouds_new/{z}/{x}/{y}.png?appid=${apiKey}`,
+  { opacity: 0.7 }
+).addTo(map);
+
+let marker;
+
+// 🔍 城市查詢
+async function searchCity() {
+  const city = document.getElementById("cityInput").value;
+
+  const res = await fetch(
+    `https://api.openweathermap.org/geo/1.0/direct?q=${city}&limit=1&appid=${apiKey}`
+  );
+
+  const data = await res.json();
+
+  if (!data.length) {
+    alert("找不到城市（請用英文 Taipei）");
+    return;
+  }
+
+  const { lat, lon, name } = data[0];
+
+  map.setView([lat, lon], 9);
+
+  if (marker) map.removeLayer(marker);
+  marker = L.marker([lat, lon]).addTo(map);
+
+  getWeather(lat, lon, name);
+}
+
+// 🗺 點地圖
+map.on("click", (e) => {
+  const lat = e.latlng.lat;
+  const lon = e.latlng.lng;
+
+  if (marker) map.removeLayer(marker);
+  marker = L.marker([lat, lon]).addTo(map);
+
+  getWeather(lat, lon, "點擊位置");
+});
+
+// 🌡 天氣
+async function getWeather(lat, lon, name) {
+
+  const res = await fetch(
+    `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`
+  );
+
+  const data = await res.json();
+
+  document.getElementById("current").innerHTML = `
+    <h3>📍 ${name}</h3>
+    <h2>${data.main.temp}°C</h2>
+    <p>${data.weather[0].description}</p>
+  `;
+
+  getForecast(lat, lon);
+}
+
+// 📊 預報
+async function getForecast(lat, lon) {
+
+  const res = await fetch(
+    `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`
+  );
+
+  const data = await res.json();
+
+  // 12小時
+  let hourly = "";
+  data.list.slice(0, 4).forEach(i => {
+    hourly += `
+      <div class="box">
+        <div>${new Date(i.dt * 1000).getHours()}:00</div>
+        <div>${i.main.temp}°</div>
+      </div>
+    `;
+  });
+
+  document.getElementById("hourly").innerHTML = hourly;
+
+  // 5天
+  let daily = "";
+  for (let i = 0; i < data.list.length; i += 8) {
+    const d = data.list[i];
+
+    daily += `
+      <div class="box">
+        <div>${new Date(d.dt * 1000).getMonth()+1}/${new Date(d.dt * 1000).getDate()}</div>
+        <div>${d.main.temp}°</div>
+      </div>
+    `;
+  }
+
+  document.getElementById("daily").innerHTML = daily;
+}
+</script>
+
+</body>
+</html>
